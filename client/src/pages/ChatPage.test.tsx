@@ -2188,6 +2188,96 @@ describe('chat workspace', () => {
     });
   });
 
+  it('shows the jump-to-latest button when scrolling up and hides it near the bottom', async () => {
+    stubControlledConversation();
+    renderChat('/chats/chat-1');
+
+    const firstMessage = await screen.findByText('Kyoto is mild this weekend.');
+    const scrollContainer = firstMessage.closest('section')!;
+
+    setScrollMetrics(scrollContainer, {
+      scrollHeight: 1000,
+      clientHeight: 500,
+      scrollTop: 500,
+    });
+    fireEvent.scroll(scrollContainer);
+
+    setScrollMetrics(scrollContainer, {
+      scrollHeight: 1000,
+      clientHeight: 500,
+      scrollTop: 400,
+    });
+    fireEvent.scroll(scrollContainer);
+
+    expect(screen.getByRole('button', { name: 'Jump to latest' })).toBeInTheDocument();
+
+    setScrollMetrics(scrollContainer, {
+      scrollHeight: 1000,
+      clientHeight: 500,
+      scrollTop: 480,
+    });
+    fireEvent.scroll(scrollContainer);
+
+    expect(screen.queryByRole('button', { name: 'Jump to latest' })).not.toBeInTheDocument();
+  });
+
+  it('smoothly jumps to the latest message and resumes auto-scrolling', async () => {
+    const controlled = stubControlledConversation();
+    const scrollIntoView = Element.prototype.scrollIntoView as ReturnType<typeof vi.fn>;
+    const user = userEvent.setup();
+
+    renderChat('/chats/chat-1');
+
+    const firstMessage = await screen.findByText('Kyoto is mild this weekend.');
+    const scrollContainer = firstMessage.closest('section')!;
+
+    await user.type(screen.getByRole('textbox', { name: 'Message' }), 'Tell me more{Enter}');
+
+    setScrollMetrics(scrollContainer, {
+      scrollHeight: 1000,
+      clientHeight: 500,
+      scrollTop: 500,
+    });
+    fireEvent.scroll(scrollContainer);
+
+    setScrollMetrics(scrollContainer, {
+      scrollHeight: 1000,
+      clientHeight: 500,
+      scrollTop: 100,
+    });
+    fireEvent.scroll(scrollContainer);
+
+    scrollIntoView.mockClear();
+
+    await user.click(screen.getByRole('button', { name: 'Jump to latest' }));
+
+    expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth' });
+    expect(screen.getByRole('button', { name: 'Jump to latest' })).toBeInTheDocument();
+
+    setScrollMetrics(scrollContainer, {
+      scrollHeight: 1000,
+      clientHeight: 500,
+      scrollTop: 500,
+    });
+    fireEvent.scroll(scrollContainer);
+
+    expect(screen.queryByRole('button', { name: 'Jump to latest' })).not.toBeInTheDocument();
+
+    scrollIntoView.mockClear();
+
+    await act(async () => {
+      controlled.push('event: token\ndata: {"text":"Latest reply."}\n\n');
+    });
+
+    expect(await screen.findByText('Latest reply.')).toBeInTheDocument();
+    expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'auto' });
+
+    await act(async () => {
+      controlled.push('event: done\ndata: {"messageId":"reply-1","text":"Latest reply.","toolsUsed":[]}\n\n');
+      controlled.close();
+    });
+  });
+
   it('does not resume auto-scrolling when scrolling down while staying more than 24 px from the bottom', async () => {
     const controlled = stubControlledConversation();
     const scrollIntoView = Element.prototype.scrollIntoView as ReturnType<typeof vi.fn>;

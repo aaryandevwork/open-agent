@@ -21,6 +21,8 @@ import { readSseStream, type StreamEvent } from '../api/sse.ts';
 import { useAuth } from '../auth/AuthContext.tsx';
 import { AppHeader } from '../components/AppHeader.tsx';
 import { ChatSidebar } from '../components/ChatSidebar.tsx';
+import { Icon } from '../components/Icon.tsx';
+import { IconButton } from '../components/IconButton.tsx';
 import { ChatToolsMenu } from '../components/ChatToolsMenu.tsx';
 import { MessageInput } from '../components/MessageInput.tsx';
 import { MessageList } from '../components/MessageList.tsx';
@@ -102,6 +104,7 @@ export function ChatPage() {
   const regenerationInProgress = useRef(false);
   const isNearBottomRef = useRef(true);
   const lastScrollTopRef = useRef(0);
+  const [showJumpToLatest, setShowJumpToLatest] = useState(false);
   const currentChat = chats.find((chat) => chat.id === chatId);
   const activeTitle = currentChat?.title;
   const title = activeTitle || 'New chat';
@@ -120,6 +123,12 @@ export function ChatPage() {
   function resetAutoScroll() {
     isNearBottomRef.current = true;
     lastScrollTopRef.current = scrollContainerRef.current?.scrollTop ?? 0;
+    setShowJumpToLatest(false);
+  }
+
+  function jumpToLatest() {
+    isNearBottomRef.current = true;
+    bottom.current?.scrollIntoView({ behavior: 'smooth' });
   }
 
   useEffect(() => {
@@ -685,39 +694,52 @@ export function ChatPage() {
           busy={busy}
           onShortcutsClick={() => setShortcutsOpen(true)}
         />
-        <section
-          ref={scrollContainerRef}
-          className="min-h-0 flex-1 overflow-y-auto px-5 pb-10 pt-4 sm:px-10"
-          onScroll={(event) => {
-            const container = event.currentTarget;
-            const { scrollHeight, scrollTop, clientHeight } = container;
-            const distance = scrollHeight - scrollTop - clientHeight;
+        <div className="relative min-h-0 flex-1">
+          <section
+            ref={scrollContainerRef}
+            className="h-full overflow-y-auto px-5 pb-10 pt-4 sm:px-10"
+            onScroll={(event) => {
+              const container = event.currentTarget;
+              const { scrollHeight, scrollTop, clientHeight } = container;
+              const distance = scrollHeight - scrollTop - clientHeight;
 
-            if (scrollTop < lastScrollTopRef.current && distance > SCROLL_UP_TOLERANCE) {
-              isNearBottomRef.current = false;
-            } else if (isNearBottom(container, RESUME_AUTOSCROLL_THRESHOLD)) {
-              isNearBottomRef.current = true;
-            }
+              if (scrollTop < lastScrollTopRef.current && distance > SCROLL_UP_TOLERANCE) {
+                isNearBottomRef.current = false;
+                setShowJumpToLatest(true);
+              } else if (isNearBottom(container, RESUME_AUTOSCROLL_THRESHOLD)) {
+                isNearBottomRef.current = true;
+                setShowJumpToLatest(false);
+              }
 
-            lastScrollTopRef.current = scrollTop;
-          }}
-        >
-          {messagesLoading && chatsStatus !== 'loading' && (
-            <p role="status" className="sr-only">
-              Loading…
-            </p>
+              lastScrollTopRef.current = scrollTop;
+            }}
+          >
+            {messagesLoading && chatsStatus !== 'loading' && (
+              <p role="status" className="sr-only">
+                Loading…
+              </p>
+            )}
+            <MessageList
+              messages={messages}
+              loading={messagesLoading}
+              busy={busy || Boolean(pendingStyle)}
+              activeTools={activeTools}
+              onSuggestion={applySuggestion}
+              onRegenerate={regenerate}
+              onBranch={handleBranch}
+            />
+            <div ref={bottom} />
+          </section>
+          {showJumpToLatest && (
+            <IconButton
+              label="Jump to latest"
+              onClick={jumpToLatest}
+              className="absolute bottom-5 left-1/2 z-10 -translate-x-1/2 border border-border bg-background shadow-md"
+            >
+              <Icon name="arrow-down" />
+            </IconButton>
           )}
-          <MessageList
-            messages={messages}
-            loading={messagesLoading}
-            busy={busy || Boolean(pendingStyle)}
-            activeTools={activeTools}
-            onSuggestion={applySuggestion}
-            onRegenerate={regenerate}
-            onBranch={handleBranch}
-          />
-          <div ref={bottom} />
-        </section>
+        </div>
         <div className="w-full px-4 pb-4 sm:px-10 sm:pb-6">
           {error && (
             <p role="alert" className="mx-auto mb-3 max-w-3xl px-2 text-sm text-danger">
